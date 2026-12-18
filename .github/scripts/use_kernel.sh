@@ -8,6 +8,10 @@
 # Flutter is set up (Linux and macOS alike):
 #   bash "$GITHUB_WORKSPACE/.github/scripts/use_kernel.sh"
 # With no kernel (a private source build) it does nothing.
+# An argument names the kernel file in kernel/ (desktop repos hold two,
+# 2026-12-18: windows.dill.gz.enc, linux.dill.gz.enc); app.dill.gz.enc when
+# none. On a Windows runner it runs in Git Bash (the flutter bash script
+# hands over to flutter.bat there).
 #
 # The key is the repo's TRULY_KERNEL_KEY secret (64 hex characters, from
 # %USERPROFILE%\.trustedmutuals\ios-kernel.key on the user's PC). File
@@ -22,7 +26,7 @@
 # rule 8).
 set -euo pipefail
 W="$GITHUB_WORKSPACE"
-K="$W/kernel/app.dill.gz.enc"
+K="$W/kernel/${1:-app.dill.gz.enc}"
 if [ ! -f "$K" ]; then echo "No kernel: a source build."; exit 0; fi
 if [ -z "${TRULY_KERNEL_KEY:-}" ]; then echo "No TRULY_KERNEL_KEY secret: the kernel cannot be opened."; exit 1; fi
 IV=$(head -c 16 "$K" | od -An -tx1 | tr -d ' \n')

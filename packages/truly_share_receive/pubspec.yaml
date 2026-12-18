@@ -1,0 +1,25 @@
+name: truly_share_receive
+description: "Things shared to a Truly app through Android's share sheet: words, and files copied into the app's cache with their names and types, at a cold start and while the app runs. Each app declares the MIME types it takes. No permission."
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+  flutter: ">=3.22.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_lints: ^4.0.0
+
+flutter:
+  # ShareReceiveActivity, the share sheet's door (no intent filter of its
+  # own: each app's manifest gives it its MIME types), and the channel that
+  # hands what came to Dart (android/, TrulyShareReceivePlugin.kt).
+  plugin:
+    platforms:
+      android:
+        package: org.unifiedhub.truly_share_receive
+        pluginClass: TrulyShareReceivePlugin

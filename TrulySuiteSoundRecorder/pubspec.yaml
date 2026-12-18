@@ -42,6 +42,9 @@ dependencies:
     path: ../packages/truly_transcriber
   truly_chunked_transcriber:
     path: ../packages/truly_chunked_transcriber
+  # Songs and other sounds shared to it from other apps (2026-12-18).
+  truly_share_receive:
+    path: ../packages/truly_share_receive
 
 dev_dependencies:
   flutter_test:

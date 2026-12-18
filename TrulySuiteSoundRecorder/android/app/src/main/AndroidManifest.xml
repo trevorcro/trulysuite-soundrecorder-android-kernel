@@ -56,6 +56,26 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- In Android's share sheet for sound (the user asked, 2026-12-18:
+             "allow it to accept sharing to it so i can share a song from
+             media player to sound recorder and then edit it"): one song or
+             several, copied in as recordings, the sound editor opened on
+             one. truly_share_receive's door, given its MIME types here. No
+             permission: a share carries its own read grant. -->
+        <activity
+            android:name="org.unifiedhub.truly_share_receive.ShareReceiveActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="audio/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="audio/*" />
+            </intent-filter>
+        </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

@@ -9,8 +9,13 @@
 # -platform android). use_kernel.sh opens it and patches Flutter to use it
 # instead of compiling; gen_snapshot then makes libapp.so as usual. The
 # Kotlin, Java and Gradle are public (the user: "DO NOT ENCRYPT OUR NATIVE
-# CODE"). What the run uploads is encrypted first (seal.sh): a public run's
-# artifacts can be downloaded by anyone signed in to GitHub.
+# CODE"). The APK is PUBLISHED on trulysuite.com from here (the user,
+# 2026-12-18: "GITHUB IS SUPPOSED TO UPLOAD TO TRULYSUITE.COM", "ALL GITHUB
+# BUILDS BY DEFAULT SHOULD BE PUSHED TO TRULYSUITE.COM"): sent as it is to
+# /api/builds (upload_build.sh), then
+# https://trulysuite.com/downloads/TrulySuite-<name>-Android.apk serves it.
+# The artifacts are encrypted (seal.sh): a public run's artifacts can be
+# downloaded by anyone signed in to GitHub.
 #
 # Secrets: TRULY_KERNEL_KEY (opens the kernel, seals the uploads),
 # ANDROID_KEYSTORE_BASE64 (the one Truly release keystore),
@@ -55,11 +60,21 @@ on:
         required: false
         type: string
         default: ''
+      short:
+        description: The app's short name, e.g. camera (its uploads on trulysuite.com)
+        required: false
+        type: string
+        default: ''
       play_tracks:
         description: Play tracks for the bundle (comma separated; empty = no bundle upload)
         required: false
         type: string
         default: 'internal,alpha,beta'
+      publish:
+        description: Publish the APK on trulysuite.com (false sends it private)
+        required: false
+        type: string
+        default: 'true'
 
 permissions:
   contents: read
@@ -71,7 +86,9 @@ env:
 jobs:
   apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # The build plus the APK upload's 180 minutes: GitHub runners upload
+    # slowly (the user, 2026-12-18). Do not tighten.
+    timeout-minutes: 300
     steps:
       # Room for the APK and the bundle's three phone types side by side:
       # tools this runner image carries that no Android build uses.
@@ -144,7 +161,7 @@ jobs:
             --target-platform android-arm64 --split-debug-info=build/debug-info \
             --build-number "$BUILD_NUMBER"
 
-      # The APK is safe in its artifact before the bundle is tried.
+      # The APK is published and safe in its artifact before the bundle is tried.
       - name: Collect APK
         env:
           FOLDER: ${{ inputs.folder }}
@@ -158,7 +175,26 @@ jobs:
           fi
           ls -la "$OUT"
 
-      # Encrypted before upload (tools\apple\seal.sh): opened on the PC.
+      # Published on trulysuite.com, the APK as it is (upload_build.sh sends
+      # the folder's files, not debug-info/): /downloads/ serves it at once.
+      # Before sealing, which encrypts in place. Needs a short name. GitHub
+      # runners upload slowly (the user, 2026-12-18): 180 minutes. Do not
+      # tighten. A failure is an error annotation on the run
+      # (android_github_build.ps1 reports what was published).
+      - name: Publish APK on trulysuite.com
+        if: inputs.short != ''
+        continue-on-error: true
+        timeout-minutes: 180
+        env:
+          BUILD_UPLOAD_TOKEN: ${{ secrets.BUILD_UPLOAD_TOKEN }}
+          BUILD_UPLOAD_URL: ${{ secrets.BUILD_UPLOAD_URL }}
+          BUILD_PUBLISH: ${{ inputs.publish }}
+          SHORT: ${{ inputs.short }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/upload_build.sh" "$GITHUB_WORKSPACE/out/apk" "$SHORT" android "${{ github.run_id }}" "$BUILD_NUMBER"
+
+      # The fallback (and the debug mapping), encrypted (tools\apple\seal.sh):
+      # opened on the PC.
       - name: Seal APK
         env:
           TRULY_KERNEL_KEY: ${{ secrets.TRULY_KERNEL_KEY }}
