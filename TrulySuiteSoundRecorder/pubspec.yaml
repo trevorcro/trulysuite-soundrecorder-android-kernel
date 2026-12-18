@@ -1,0 +1,84 @@
+name: truly_suite_sound_recorder
+description: "Truly Suite Sound Recorder: sound from the microphone, kept and played on the phone."
+publish_to: 'none'
+
+version: 1.0.0+2
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+  flutter: ">=3.22.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Recording itself (the user asked, 2026-10-29: its own package, shared
+  # with the Camera and the Phone's call notes).
+  truly_sound_recorder:
+    path: ../packages/truly_sound_recorder
+  # Recording goes on with the app out of sight (the user asked, 2026-11-23,
+  # before Google Play): the microphone foreground service and its Play
+  # declaration come with this package alone.
+  truly_background_recording:
+    path: ../packages/truly_background_recording
+  # Playing a recording in place, saving it to the phone, sharing it.
+  truly_media:
+    path: ../packages/truly_media
+  truly_ui:
+    path: ../packages/truly_ui
+  # The Permissions card in settings (the user asked, 2026-10-27).
+  truly_permissions:
+    path: ../packages/truly_permissions
+  path_provider: ^2.1.6
+  # Editing a recording on its waveform (the user asked, 2026-11-01: "ADD
+  # ALL SOUND EDITING CAPABILITIES"); its own package, shared with the
+  # Camera and the Media Editor.
+  truly_audio_editor:
+    path: ../packages/truly_audio_editor
+  # Recordings written down (the user asked, 2026-11-15): the transcriber
+  # with its base model built in (no internet here), the phone's built-in
+  # one first when "Prefer" is on, and each recording's transcript kept
+  # beside it (RecordingTranscripts).
+  truly_transcriber:
+    path: ../packages/truly_transcriber
+  truly_chunked_transcriber:
+    path: ../packages/truly_chunked_transcriber
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+  # The launcher icons (branding/truly-suite-icons/make_icons.js draws them).
+  flutter_launcher_icons: ^0.14.4
+  # The store screens' view and folders, phone or tablet (tool/).
+  truly_store_screens:
+    path: ../packages/truly_store_screens
+
+# The Truly Suite icon: a microphone on its own colour, the Truly yin-yang
+# ring, the Truly t at the bottom left. Drawn by
+# branding/truly-suite-icons/make_icons.js into assets/icon; then run
+# `dart run flutter_launcher_icons`.
+flutter_launcher_icons:
+  image_path: "assets/icon/app_icon.png"
+  android: true
+  # The iPhone's (2026-12-14); Apple refuses an icon with transparency.
+  ios: true
+  remove_alpha_ios: true
+  adaptive_icon_background: "assets/icon/app_icon_background.png"
+  adaptive_icon_foreground: "assets/icon/app_icon_foreground.png"
+  # The art already sized to the part a launcher shows (make_icons.js):
+  # no second 16% margin round it (the circle reached only 2/3, 2026-11-01).
+  adaptive_icon_foreground_inset: 0
+  min_sdk_android: 24
+  # The web app (the user asked, 2026-11-01): its favicon and icons.
+  web:
+    generate: true
+    image_path: "assets/icon/app_icon.png"
+    background_color: "#FFFFFF"
+    theme_color: "#F53CEC"
+  windows:
+    generate: true
+    image_path: "assets/icon/app_icon.png"
+    icon_size: 256
+
+flutter:
+  uses-material-design: true

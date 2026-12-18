@@ -1,0 +1,25 @@
+name: truly_background_recording
+description: "Recording that goes on with the app out of sight (the user asked, 2026-11-23, before Truly Suite Sound Recorder goes to Google Play): a microphone foreground service held while a MicRecording runs. Its own package so FOREGROUND_SERVICE_MICROPHONE (a Play Console declaration) reaches only the app that chooses it."
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+  flutter: ">=3.22.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # MicRecording.whileRecording is the hook this fills.
+  truly_sound_recorder:
+    path: ../truly_sound_recorder
+
+dev_dependencies:
+  flutter_lints: ^4.0.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.trulysuite.truly_background_recording
+        pluginClass: TrulyBackgroundRecordingPlugin
