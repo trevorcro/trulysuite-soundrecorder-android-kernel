@@ -42,6 +42,12 @@ dependencies:
     path: ../packages/truly_transcriber
   truly_chunked_transcriber:
     path: ../packages/truly_chunked_transcriber
+  # Where the recordings are kept, outliving an uninstall (2026-12-19): a
+  # folder chosen in Android's folder chooser (opened at the first launch
+  # after an install), else Documents/TrulySuite/Sound Recorder through
+  # MediaStore. No permission.
+  truly_kept_files:
+    path: ../packages/truly_kept_files
   # Songs and other sounds shared to it from other apps (2026-12-18).
   truly_share_receive:
     path: ../packages/truly_share_receive

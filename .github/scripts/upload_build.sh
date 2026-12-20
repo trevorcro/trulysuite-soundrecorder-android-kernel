@@ -61,14 +61,21 @@ req() {
 # A top-level number or string of the answer (".received"); no jq needed.
 field() { grep -o "\"${1#.}\":[^,}]*" "$RESP" 2>/dev/null | head -1 | cut -d: -f2- | tr -d '" '; }
 pause() { echo "  waiting $(( $1 * 20 )) s"; sleep $(( $1 * 20 )); }
+# Every runner alike: Linux, Windows' Git Bash and macOS (whose stat has no
+# -c and may lack sha256sum; the first iPhone run's 422, 2026-12-19).
+bytes() { wc -c < "$1" | tr -d ' '; }
+sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -d' ' -f1
+  else shasum -a 256 | cut -d' ' -f1; fi
+}
 
 send_file() {
   local f="$1" name size sha id received status chunk code len csha tries restarts t0
   name="$(basename "$f")"
-  size=$(stat -c %s "$f")
+  size=$(bytes "$f")
   # From stdin: on a Windows runner a path with "\" (RUNNER_TEMP) makes
   # sha256sum print "\<hash>" (2026-12-18, the first real run).
-  sha=$(sha256sum < "$f" | cut -d' ' -f1)
+  sha=$(sha256 < "$f")
   t0=$(date +%s)
   for tries in $(seq 1 $TRIES); do
     code=$(req -H 'Content-Type: application/json' -X POST "$URL/api/builds/uploads" --data \
@@ -89,7 +96,7 @@ send_file() {
     while [ "$received" -lt "$size" ]; do
       len=$(( size - received < chunk ? size - received : chunk ))
       tail -c +$(( received + 1 )) "$f" | head -c "$len" > "$CHUNK"
-      csha=$(sha256sum < "$CHUNK" | cut -d' ' -f1)
+      csha=$(sha256 < "$CHUNK")
       code=$(req -X PUT -H 'Content-Type: application/octet-stream' -H "X-Chunk-Sha256: $csha" \
         --data-binary @"$CHUNK" "$URL/api/builds/uploads/$id?offset=$received")
       case "$code" in
