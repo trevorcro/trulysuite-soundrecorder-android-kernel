@@ -1,0 +1,141 @@
+# Finishes a Truly app's web build (WebAssembly, with its JavaScript
+# fallback) on a free GitHub-hosted Ubuntu runner from its two ENCRYPTED Dart
+# kernels, and publishes it on trulysuite.com/app/<short>/ (2026-12-21, the
+# user: "Should I set this up for Truly One first, with its web build
+# finished on GitHub and published to trulysuite.com/app/one/? Yes do this").
+# Copied into the app's public ANDROID kernel repo as .github/workflows/web.yml,
+# beside android.yml (the user, 2026-12-21: "ADD WASM INTO THE ANDROID PUBLIC
+# REPO"), by web_github_build.ps1, which also sets the secrets and starts it;
+# each workflow is started on its own, so a web build never runs the Android
+# job nor the other way round.
+#
+# The repo holds no Dart source: kernel/web-wasm.dill.gz.enc and
+# kernel/web-js.dill.gz.enc are the app, compiled on the user's PC
+# (tools\apple\kernel.ps1, New-WebKernels: dart2wasm's cfe phase and
+# dart2js's --cfe-only step). use_kernel.sh web opens them and patches
+# Flutter's web target (patch_flutter_web.py) to finish from them: dart2wasm
+# runs its tfa, codegen and opt phases (stripped, minified, -O1, no source
+# map), dart2js its second step. Everything else is `flutter build web` as
+# the PC made it (index.html, flutter_bootstrap.js, the .mjs loader, assets,
+# fonts, CanvasKit and skwasm, the service worker), with the same flags as
+# tools\build_queue\release_app.ps1.
+#
+# Then the folder goes through web_folder_prepare.ps1, the very steps
+# deploy.ps1 puts a web app through (no whisper model or *.symbols, loading
+# spinner, base href, fingerprinted code and icons, Brotli and gzip copies),
+# is zipped as TrulySuite-<name>-Web.zip and PUBLISHED as platform "web"
+# through /api/builds (upload_build.sh; build rule 16: "ALL GITHUB BUILDS BY
+# DEFAULT SHOULD BE PUSHED TO TRULYSUITE.COM"). serverws serves
+# /app/<short>/ from the newest published web bundle of that app when it is
+# newer than the folder deploy.ps1 put there (Features/Web/PublishedWebApps);
+# the zip itself is never served.
+name: Web build
+
+on:
+  workflow_dispatch:
+    inputs:
+      folder:
+        description: The app's folder, e.g. TrulySuiteFriends
+        required: true
+        type: string
+      name:
+        description: The name in its files, e.g. One
+        required: true
+        type: string
+      short:
+        description: The app's short name on trulysuite.com, e.g. one (/app/one/)
+        required: true
+        type: string
+      build_number:
+        description: The build number (recorded with the upload only)
+        required: false
+        type: string
+        default: '0'
+      publish:
+        description: Publish on trulysuite.com (false sends the bundle private)
+        required: false
+        type: string
+        default: 'true'
+
+permissions:
+  contents: read
+
+env:
+  # Must be the PC's Flutter exactly: the kernels' format is tied to it.
+  FLUTTER_VERSION: '3.47.5'
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    # The build plus the upload's 180 minutes (GitHub runners upload slowly,
+    # the user, 2026-12-18). Do not tighten.
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Prebuilt kernels
+        env:
+          TRULY_KERNEL_KEY: ${{ secrets.TRULY_KERNEL_KEY }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/use_kernel.sh" web
+
+      - name: Packages
+        working-directory: ${{ inputs.folder }}
+        run: flutter pub get
+
+      # release_app.ps1's flags (-O1: the user, 2026-12-08/09, "lower
+      # optimisation"; --no-tree-shake-icons: build rule 15). No source maps.
+      - name: Web build
+        working-directory: ${{ inputs.folder }}
+        env:
+          SHORT: ${{ inputs.short }}
+        run: |
+          set -euo pipefail
+          flutter build web --wasm -O1 --release --no-pub --no-source-maps --base-href "/app/$SHORT/" \
+            --no-web-resources-cdn --no-tree-shake-icons -o "$RUNNER_TEMP/web"
+
+      - name: Check and prepare
+        env:
+          SHORT: ${{ inputs.short }}
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/web"
+          # What must never be published: source maps (they name the source
+          # files) and kernels.
+          find "$D" \( -name '*.map' -o -name '*.dill' \) -print -delete
+          test -s "$D/main.dart.wasm"
+          test -s "$D/main.dart.mjs"
+          test -s "$D/main.dart.js"
+          test -s "$D/index.html"
+          grep -q '"mainWasmPath":"main.dart.wasm"' "$D/flutter_bootstrap.js"
+          pwsh -NoProfile -Command ". '$GITHUB_WORKSPACE/.github/scripts/web_folder_prepare.ps1'; Invoke-WebFolderPrepare '$D' 'app/$SHORT'"
+          if find "$D" \( -name '*.map' -o -name '*.dill' \) | grep -q .; then echo "A .map or .dill is in the build"; exit 1; fi
+          grep -o 'main.dart.wasm?v=[0-9a-f]*' "$D/flutter_bootstrap.js"
+          du -sh "$D"
+
+      - name: Bundle
+        env:
+          NAME: ${{ inputs.name }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          (cd "$RUNNER_TEMP/web" && zip -q -r -X "$GITHUB_WORKSPACE/out/TrulySuite-$NAME-Web.zip" .)
+          ls -la out
+
+      # Published on trulysuite.com (upload_build.sh: /api/builds, platform
+      # "web"; serverws serves /app/<short>/ from it). A failure is an error
+      # annotation on the run (web_github_build.ps1 -Collect reports it).
+      - name: Publish on trulysuite.com
+        timeout-minutes: 180
+        env:
+          BUILD_UPLOAD_TOKEN: ${{ secrets.BUILD_UPLOAD_TOKEN }}
+          BUILD_UPLOAD_URL: ${{ secrets.BUILD_UPLOAD_URL }}
+          BUILD_PUBLISH: ${{ inputs.publish }}
+          SHORT: ${{ inputs.short }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+        run: bash .github/scripts/upload_build.sh out "$SHORT" web "${{ github.run_id }}" "$BUILD_NUMBER"
