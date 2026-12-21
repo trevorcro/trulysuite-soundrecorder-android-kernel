@@ -64,6 +64,10 @@ ROOT = r"C:\dev\flutter"
 BUILD_SCRIPT = os.path.join(ROOT, "build_standalone_apk.ps1")
 LANGUAGE = "en-US"
 DEFAULT_NOTES = "A new test version of {title}."
+# Play's passing 5xx (and 429) answers are tried again this many times, with
+# backoff (googleapiclient's execute(num_retries=)): on 2026-12-21 one 503
+# at validate threw away Pocket's whole upload.
+RETRIES = 6
 
 
 def app_table():
@@ -300,7 +304,7 @@ def main():
 
     edit_id = None
     try:
-        edit_id = edits.insert(packageName=pkg, body={}).execute()["id"]
+        edit_id = edits.insert(packageName=pkg, body={}).execute(num_retries=RETRIES)["id"]
         print(f"Edit {edit_id}")
 
         if images:
@@ -358,11 +362,22 @@ def main():
                                 "versionCodes": [str(code)],
                                 "status": st,
                                 "releaseNotes": [{"language": LANGUAGE, "text": notes}],
-                            }]}).execute()
+                            }]}).execute(num_retries=RETRIES)
                         print(f"  track {t}: release {code}, {st}")
                         took[t] = st
                         break
                     except HttpError as e:
+                        # 2026-12-21: every app's beta (open testing) said
+                        # "Precondition check failed" (400 FAILED_PRECONDITION),
+                        # draft or completed alike: the track has no countries
+                        # and is not set up in Play Console (open testing may
+                        # also wait on the account's production access). Only
+                        # the user can open it; told plainly, never retried.
+                        if e.resp.status == 400 and "FAILED_PRECONDITION" in short(e):
+                            report(f"{t}: NOT OPEN on Play: the track is not set up "
+                                   "(Play: Precondition check failed); set it up in "
+                                   "Play Console, then it takes builds")
+                            break
                         # --status auto: an app never published takes
                         # drafts only ("Only releases with status draft may
                         # be created on draft app").
@@ -375,7 +390,7 @@ def main():
                         report(f"{t}: REFUSED {e.resp.status}: {short(e)}")
                         break
             if took:
-                edits.validate(packageName=pkg, editId=eid).execute()
+                edits.validate(packageName=pkg, editId=eid).execute(num_retries=RETRIES)
                 print("  validated")
             return code, took
 
@@ -396,7 +411,7 @@ def main():
                 edits.delete(packageName=pkg, editId=edit_id).execute()
             except HttpError:
                 pass
-            edit_id = edits.insert(packageName=pkg, body={}).execute()["id"]
+            edit_id = edits.insert(packageName=pkg, body={}).execute(num_retries=RETRIES)["id"]
             code, took = release(edit_id, {t: "draft" for t in tracks})
         if not took:
             edits.delete(packageName=pkg, editId=edit_id).execute()
@@ -407,9 +422,9 @@ def main():
         try:
             if all_draft:
                 edits.commit(packageName=pkg, editId=edit_id,
-                             changesNotSentForReview=True).execute()
+                             changesNotSentForReview=True).execute(num_retries=RETRIES)
             else:
-                edits.commit(packageName=pkg, editId=edit_id).execute()
+                edits.commit(packageName=pkg, editId=edit_id).execute(num_retries=RETRIES)
         except HttpError as e:
             # 400 kills the edit (see the graphics above), so a new one.
             # Drafts: an unpublished app refuses the flag; committed plainly,
@@ -425,13 +440,13 @@ def main():
                 all_draft = True
             held = not all_draft
             print("  uploading again, committing " + ("with" if held else "without") + " the flag")
-            edit_id = edits.insert(packageName=pkg, body={}).execute()["id"]
+            edit_id = edits.insert(packageName=pkg, body={}).execute(num_retries=RETRIES)["id"]
             code, took = release(edit_id, dict(took))
             if held:
                 edits.commit(packageName=pkg, editId=edit_id,
-                             changesNotSentForReview=True).execute()
+                             changesNotSentForReview=True).execute(num_retries=RETRIES)
             else:
-                edits.commit(packageName=pkg, editId=edit_id).execute()
+                edits.commit(packageName=pkg, editId=edit_id).execute(num_retries=RETRIES)
         print(f"COMMITTED edit {edit_id}")
         for t, s in took.items():
             if s == "draft":
