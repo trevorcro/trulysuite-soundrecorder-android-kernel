@@ -12,7 +12,7 @@
 # CODE"). The APK is PUBLISHED on trulysuite.com from here (the user,
 # 2026-12-18: "GITHUB IS SUPPOSED TO UPLOAD TO TRULYSUITE.COM", "ALL GITHUB
 # BUILDS BY DEFAULT SHOULD BE PUSHED TO TRULYSUITE.COM"): sent as it is to
-# /api/builds (upload_build.sh), then
+# /api/builds (publish_build.py), then
 # https://trulysuite.com/downloads/TrulySuite-<name>-Android.apk serves it.
 # The artifacts are encrypted (seal.sh): a public run's artifacts can be
 # downloaded by anyone signed in to GitHub.
@@ -77,7 +77,9 @@ on:
         default: 'true'
 
 permissions:
-  contents: read
+  # write: the downloads go into a GitHub Release of this repo, which
+  # trulysuite.com pulls from (publish_build.py; the user, 2026-12-22).
+  contents: write
 
 env:
   # Must be the PC's Flutter exactly: the kernel's format is tied to it.
@@ -175,7 +177,7 @@ jobs:
           fi
           ls -la "$OUT"
 
-      # Published on trulysuite.com, the APK as it is (upload_build.sh sends
+      # Published on trulysuite.com, the APK as it is (publish_build.py sends
       # the folder's files, not debug-info/): /downloads/ serves it at once.
       # Before sealing, which encrypts in place. Needs a short name. GitHub
       # runners upload slowly (the user, 2026-12-18): 180 minutes. Do not
@@ -186,12 +188,13 @@ jobs:
         continue-on-error: true
         timeout-minutes: 180
         env:
+          GH_TOKEN: ${{ github.token }}
           BUILD_UPLOAD_TOKEN: ${{ secrets.BUILD_UPLOAD_TOKEN }}
           BUILD_UPLOAD_URL: ${{ secrets.BUILD_UPLOAD_URL }}
           BUILD_PUBLISH: ${{ inputs.publish }}
           SHORT: ${{ inputs.short }}
           BUILD_NUMBER: ${{ inputs.build_number }}
-        run: bash "$GITHUB_WORKSPACE/.github/scripts/upload_build.sh" "$GITHUB_WORKSPACE/out/apk" "$SHORT" android "${{ github.run_id }}" "$BUILD_NUMBER"
+        run: python3 -I "$GITHUB_WORKSPACE/.github/scripts/publish_build.py" "$GITHUB_WORKSPACE/out/apk" "$SHORT" android "${{ github.run_id }}" "$BUILD_NUMBER"
 
       # The fallback (and the debug mapping), encrypted (tools\apple\seal.sh):
       # opened on the PC.

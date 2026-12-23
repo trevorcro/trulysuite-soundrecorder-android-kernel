@@ -35,6 +35,15 @@ object ShareReceive {
     private const val EXTRA_NAMES = "truly.share.names"
     private const val EXTRA_MIMES = "truly.share.mimes"
     private const val EXTRA_LEFT_OUT = "truly.share.leftOut"
+    private const val EXTRA_SHORTCUT = "truly.share.shortcutId"
+    private const val EXTRA_VIA = "truly.share.via"
+
+    /**
+     * Android's direct-share shortcut id on a share made to one of the app's
+     * sharing shortcuts (Intent.EXTRA_SHORTCUT_ID, ShortcutManagerCompat's
+     * too; the literal, so no androidx is needed here).
+     */
+    private const val ANDROID_SHORTCUT_ID = "android.intent.extra.shortcut.ID"
 
     /**
      * The app's manifest may cap a file's size on [ShareReceiveActivity]
@@ -90,6 +99,11 @@ object ShareReceive {
             .putStringArrayListExtra(EXTRA_NAMES, names)
             .putStringArrayListExtra(EXTRA_MIMES, mimes)
             .putExtra(EXTRA_LEFT_OUT, leftOut)
+            // Where in the share sheet it was aimed (2026-12-22, Truly One):
+            // a sharing shortcut's id, and the entry picked (an
+            // activity-alias's own class name, e.g. ".ShareToBroadcast").
+            .putExtra(EXTRA_SHORTCUT, came.getStringExtra(ANDROID_SHORTCUT_ID).orEmpty())
+            .putExtra(EXTRA_VIA, came.component?.className.orEmpty())
     }
 
     /**
@@ -106,6 +120,8 @@ object ShareReceive {
             "names" to (intent.getStringArrayListExtra(EXTRA_NAMES) ?: arrayListOf<String>()),
             "mimes" to (intent.getStringArrayListExtra(EXTRA_MIMES) ?: arrayListOf<String>()),
             "leftOut" to intent.getIntExtra(EXTRA_LEFT_OUT, 0),
+            "shortcutId" to intent.getStringExtra(EXTRA_SHORTCUT).orEmpty(),
+            "via" to intent.getStringExtra(EXTRA_VIA).orEmpty(),
         )
         intent.action = Intent.ACTION_MAIN
         intent.removeExtra(EXTRA_TEXT)
@@ -113,6 +129,8 @@ object ShareReceive {
         intent.removeExtra(EXTRA_NAMES)
         intent.removeExtra(EXTRA_MIMES)
         intent.removeExtra(EXTRA_LEFT_OUT)
+        intent.removeExtra(EXTRA_SHORTCUT)
+        intent.removeExtra(EXTRA_VIA)
         return shared
     }
 
