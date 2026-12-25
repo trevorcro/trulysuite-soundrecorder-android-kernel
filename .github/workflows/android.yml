@@ -24,20 +24,29 @@
 # built as build_standalone_apk.ps1 builds it on the PC: arm64 only, not
 # obfuscated (build rule 8), the whole icon font.
 #
-# One run, both files (the user, 2026-12-18: "IDEALLY 1 REPO AND 1 BUILD WILL
-# PROVIDE BOTH APK AND AAB"): the Play bundle too, as build_standalone_apk.ps1
-# -Bundle makes it (every phone type, obfuscated), uploaded straight to
-# Google Play's play_tracks from here with tools\play\play_upload.py
-# (.github/scripts/play_upload.py; PLAY_SERVICE_ACCOUNT_JSON_BASE64 secret;
-# --status auto: completed, a draft where Play takes only drafts; never
-# production). Each track's outcome is a "Play" annotation on the run. Two
-# sealed artifacts: android-<name> (the APK) and bundle-<name> (the AAB),
-# so the APK can come down alone. The bundle failing never loses the APK.
+# A run makes ONE of two things, the `build` input (the user, 2026-12-24: "WE
+# SHOULD SPLIT UP ANDROID BUILDS AS WE DONT WANT AN AAB WITH EVERY BUILD"; one
+# run made both until then):
+#   apk     (the default) the APK, published; no bundle, nothing to Play.
+#   bundle  (android_github_build.ps1 -Play) the Play bundle only, from the
+#           kernel already in this repo, as build_standalone_apk.ps1 -Bundle
+#           makes it (every phone type, obfuscated), uploaded straight to
+#           Google Play's play_tracks from here with tools\play\play_upload.py
+#           (.github/scripts/play_upload.py; PLAY_SERVICE_ACCOUNT_JSON_BASE64
+#           secret; --status auto: completed, a draft where Play takes only
+#           drafts; never production). Each track's outcome is a "Play"
+#           annotation on the run.
+# The sealed artifact: android-<name> (the APK) or bundle-<name> (the AAB).
 name: Android build
 
 on:
   workflow_dispatch:
     inputs:
+      build:
+        description: What to make, apk or bundle (the Play bundle)
+        required: false
+        type: string
+        default: 'apk'
       folder:
         description: The app's folder, e.g. TrulySuiteCamera
         required: true
@@ -152,6 +161,7 @@ jobs:
         run: flutter pub get
 
       - name: APK
+        if: inputs.build != 'bundle'
         working-directory: ${{ inputs.folder }}
         env:
           TRULY_KEYSTORE_PASSWORD: ${{ secrets.TRULY_KEYSTORE_PASSWORD }}
@@ -163,8 +173,8 @@ jobs:
             --target-platform android-arm64 --split-debug-info=build/debug-info \
             --build-number "$BUILD_NUMBER"
 
-      # The APK is published and safe in its artifact before the bundle is tried.
       - name: Collect APK
+        if: inputs.build != 'bundle'
         env:
           FOLDER: ${{ inputs.folder }}
           NAME: ${{ inputs.name }}
@@ -184,7 +194,7 @@ jobs:
       # tighten. A failure is an error annotation on the run
       # (android_github_build.ps1 reports what was published).
       - name: Publish APK on trulysuite.com
-        if: inputs.short != ''
+        if: inputs.build != 'bundle' && inputs.short != ''
         continue-on-error: true
         timeout-minutes: 180
         env:
@@ -199,11 +209,13 @@ jobs:
       # The fallback (and the debug mapping), encrypted (tools\apple\seal.sh):
       # opened on the PC.
       - name: Seal APK
+        if: inputs.build != 'bundle'
         env:
           TRULY_KERNEL_KEY: ${{ secrets.TRULY_KERNEL_KEY }}
         run: bash "$GITHUB_WORKSPACE/.github/scripts/seal.sh" "$GITHUB_WORKSPACE/out/apk"
 
       - uses: actions/upload-artifact@v4
+        if: inputs.build != 'bundle'
         with:
           name: android-${{ inputs.name }}
           path: out/apk/
@@ -215,7 +227,7 @@ jobs:
       # type, obfuscated (bundles only, build rule 8), its own debug-info.
       - name: Bundle
         id: bundle
-        continue-on-error: true
+        if: inputs.build == 'bundle'
         working-directory: ${{ inputs.folder }}
         env:
           TRULY_KEYSTORE_PASSWORD: ${{ secrets.TRULY_KEYSTORE_PASSWORD }}
@@ -259,7 +271,7 @@ jobs:
           compression-level: 0
 
       - name: Bundle failed
-        if: steps.bundle.outcome != 'success'
+        if: failure() && steps.bundle.outcome == 'failure'
         run: |
           echo "::notice title=Play::bundle: the bundle did not build; nothing uploaded to Play"
 
