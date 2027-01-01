@@ -10,8 +10,15 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # OwnLinks: an iPhone app's own links.
+  truly_ui:
+    path: ../truly_ui
+  # getContainerPath: an iPhone's App Group folder, where files are shared.
+  path_provider_foundation: ^2.6.0
 
 dev_dependencies:
+  flutter_test:
+    sdk: flutter
   flutter_lints: ^4.0.0
 
 flutter:

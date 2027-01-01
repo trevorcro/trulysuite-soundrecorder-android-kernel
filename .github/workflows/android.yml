@@ -36,6 +36,9 @@
 #           secret; --status auto: completed, a draft where Play takes only
 #           drafts; never production). Each track's outcome is a "Play"
 #           annotation on the run.
+#           An app with kernel/not_in_play.txt (Mail, 2026-12-28) has a
+#           kernel of its own for Play, kernel/play.dill.gz.enc: the bundle is
+#           made from that one only, and fails if a package named there is in it.
 # The sealed artifact: android-<name> (the APK) or bundle-<name> (the AAB).
 name: Android build
 
@@ -78,7 +81,9 @@ on:
         description: Play tracks for the bundle (comma separated; empty = no bundle upload)
         required: false
         type: string
-        default: 'internal,alpha,beta'
+        # Stays empty: GitHub puts the default in for an empty value, so with
+        # tracks here -Tracks '' uploaded to all of them (2026-12-31).
+        default: ''
       publish:
         description: Publish the APK on trulysuite.com (false sends it private)
         required: false
@@ -124,7 +129,26 @@ jobs:
       - name: Prebuilt kernel
         env:
           TRULY_KERNEL_KEY: ${{ secrets.TRULY_KERNEL_KEY }}
-        run: bash "$GITHUB_WORKSPACE/.github/scripts/use_kernel.sh"
+          BUILD: ${{ inputs.build }}
+        run: |
+          NOT_IN_PLAY="$GITHUB_WORKSPACE/kernel/not_in_play.txt"
+          if [ "$BUILD" != bundle ] || [ ! -f "$NOT_IN_PLAY" ]; then
+            bash "$GITHUB_WORKSPACE/.github/scripts/use_kernel.sh"
+            exit 0
+          fi
+          # The Play bundle of an app with things Play must not have: its own
+          # kernel or none.
+          if [ ! -f "$GITHUB_WORKSPACE/kernel/play.dill.gz.enc" ]; then
+            echo "No Google Play kernel (kernel/play.dill.gz.enc)."; exit 1
+          fi
+          bash "$GITHUB_WORKSPACE/.github/scripts/use_kernel.sh" play.dill.gz.enc
+          while IFS= read -r name; do
+            [ -n "$name" ] || continue
+            if grep -aqF "package:$name/" "$RUNNER_TEMP/app.dill"; then
+              echo "$name is in the Google Play kernel."; exit 1
+            fi
+            echo "Not in the Google Play kernel: $name"
+          done < "$NOT_IN_PLAY"
 
       # The app's android/gradle.properties names the PC's JDK folder
       # (org.gradle.java.home): Gradle's user-home properties come before a
